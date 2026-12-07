@@ -1,73 +1,41 @@
 # Qwen metadata validation
 
-Checked on 2026-10-24. Credentials were loaded from local `.env` files and are omitted here.
+Checked on 2026-12-08 on one RTX PRO 6000 Blackwell Max-Q with test credentials.
 
-## Live baseline
+- Upstreams: two servers running the [llama.cpp stack](../../compose.yaml) command (`--ctx-size 262144 --parallel 8 --kv-unified`, MTP 2) with llama.cpp build 13043 (`6606b17dd`), each behind the stack's [NGINX configuration](../../nginx.conf) with its own key
+- Gateway: LiteLLM 1.110.1 with this directory's [litellm-config.yaml](../litellm-config.yaml) and Postgres 18, on a local Docker network instead of Cloudflare
 
-Both models returned HTTP 200 and `OK` for short Chat Completions through the public LiteLLM proxy.
+## Feature probes
 
-| Field | Azure Luna | Qwen primary |
-| --- | --- | --- |
-| `/v1/models` max input | 922,000 | 262,144 |
-| `/v1/models` max output | 128,000 | 262,144 |
-| `/v1/model/info` token limits | Present | Initially null; populated on repeat |
-| Tools, reasoning, vision | true | true |
-| System messages, parallel tools, tool choice, prefix caching, native streaming, response schema, native structured output | Advertised where applicable | null |
-| Supported endpoints | Chat Completions, Responses | null |
+Each check ran directly against one server through NGINX and again through LiteLLM with `unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL`.
 
-The primary's upstream `/v1/models` returned `max_model_len: 262144`. The secondary returned HTTP 530 during these probes. The user confirmed that it runs the same model and configuration as the primary, so both deployments share the metadata validated on the primary.
+| Check | Result |
+| --- | --- |
+| Reasoning: deployment default, `low`, `high`, `xhigh` | Passed; `reasoning_content` returned |
+| Reasoning: `enable_thinking: false` | Passed; no reasoning text |
+| Reasoning: `reasoning_effort: off` alone, or `medium` | HTTP 500 from the chat template |
+| Parallel tool calls with `tool_choice: auto` | Passed; Paris and Tokyo in one response |
+| Tool results returned with matching `tool_call_id` | Passed |
+| `tool_choice: required` or a named function | No tool call; plain text returned |
+| Image input as a base64 PNG | Passed |
+| `response_format` with a strict JSON schema | Passed |
+| Chat Completions streaming with `include_usage` | Passed |
+| Prompt cache on a repeated 5,024-token prompt | 5,020 cached tokens reported by one server |
+| Responses API, streaming and non-streaming | Passed |
 
-Direct primary probes confirmed:
+llama.cpp passes `enable_thinking: true` to the template by default, so `reasoning_effort: off` needs `enable_thinking: false`; the advertised None option sends only `enable_thinking: false`. The [template](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/tokenizer-compat/chat_template.jinja) accepts `low`, `high`, `xhigh`, and `off`. A client's `chat_template_kwargs` replaces the deployment default instead of merging with it, so `{"enable_thinking": false}` does not conflict with the default `reasoning_effort: high`.
 
-- Chat Completions streaming: HTTP 200, four chunks, final `[DONE]`.
-- Responses streaming: HTTP 200, text deltas and `response.completed`. Responses uses typed events rather than a Chat Completions `[DONE]` sentinel.
-- Named tool choice: returned `get_weather` with the requested city.
-- Parallel tool calls: one response contained calls for Paris and Tokyo.
-- JSON schema: a constrained enum forced `SCHEMA_ENFORCED` despite the prompt asking for `WRONG`.
-- Prefix caching: the second identical 13,925-token prompt reported 11,200 cached tokens. A shorter 2,624-token prompt reported no cache hits; a zero count on a small prompt alone does not show caching is disabled.
-- Context enforcement: requesting 262,145 output tokens with a short prompt returned HTTP 400, identifying `max_model_len=max_total_tokens=262144`.
+With thinking disabled, the model answered one tool-result round trip by repeating the tool results' JSON. With thinking enabled, it summarized the results.
 
-These are short functional probes and one repeated cache prompt, not a full-context generation or load test.
+Through LiteLLM with two servers, a repeated prompt without a session ID can reach the other server, where nothing is cached; one probe reported 0 cached tokens this way. When both requests reached the same server, 7,143 of 7,147 prompt tokens were cached.
 
-## Native structured output verification
+`max_tokens` of 262,145 returned HTTP 200 instead of a context error; llama.cpp stops generation at the end of the context. Its `/v1/models` reports the model's 1,048,576-token training context rather than the server context, so the shared `&qwen_info` metadata sets the 262,144-token limits explicitly for both deployments.
 
-Follow-up live checks confirmed `supports_native_structured_output: true` for the primary's vLLM service, directly and through the public LiteLLM proxy. On each path:
+## Gateway checks
 
-- Without a schema, the control prompt returned exactly `WRONG` as plain text.
-- With a strict JSON schema, the same prompt produced valid JSON containing a random marker known only through the schema, an integer constrained to 7, and an array constrained to two enum-valued items, with required fields and no extra properties. Outputs were validated with `jsonschema`.
-- Chat Completions passed with thinking disabled, with xhigh thinking enabled, and with streaming. Responses passed using `text.format`.
-- An invalid schema type returned HTTP 400 with a grammar error.
+- `/v1/models` listed Qwen4 and the Azure models only. `/v1/model/info` returned both deployments with 262,144-token limits, `max_parallel_requests: 8`, `supports_tool_choice: false`, and reasoning options none, low, high, and xhigh.
+- Responses carried `x-litellm-model-id` and a nominal `x-litellm-response-cost`; streaming usage included `cost` and cached tokens.
+- Background health checks reported `qwen-primary` and `qwen-secondary` healthy.
+- [tests/qwen_failover_test.py](../tests/qwen_failover_test.py) passed against mock upstreams, including the metadata checks with both upstreams offline.
 
-All eight valid-schema responses passed validation; both controls and both invalid-schema requests behaved as expected. Proxy responses identified `qwen-primary`. This follow-up did not independently test the secondary.
-
-Here, native means enforcement by the serving backend. vLLM [implements structured outputs with constrained decoding backends](https://docs.vllm.ai/en/latest/features/structured_outputs/); it does not require the model weights alone to guarantee JSON. These tests do not claim support for every JSON Schema keyword or strict function-tool arguments. An unspecified flag on Luna is not evidence that Luna lacks structured outputs.
-
-## Configuration and fallback
-
-`compose.vllm.yaml` explicitly sets `--max-model-len 262144`. The model's [generation config](https://huggingface.co/unsloth/Qwen3.8-27B-NVFP4/blob/main/generation_config.json) has no `max_new_tokens` cap. Input and output therefore have individual 262,144-token ceilings constrained by a single shared budget. This does not reserve a fixed amount for output; prompt/template/image tokens consume that budget too.
-
-Stock vLLM's [model listing](https://github.com/vllm-project/vllm/blob/main/vllm/entrypoints/openai/models/serving.py) supplies `max_model_len`, with no feature flags or separate input/output limits. LiteLLM 1.106.2's [discovery parser](https://github.com/BerriAI/litellm/blob/v1.106.2/litellm/llms/openai_like/model_info.py) imports token limits only, uses a 300-second success cache and a 60-second failure cache, and derives both input/output ceilings from `max_model_len` when no separate limits exist. Adding arbitrary feature fields to a vLLM response would not fix LiteLLM's capability metadata.
-
-The shared `&qwen_info` anchor declares those limits and features for both deployments; the secondary overrides only its deployment ID. Unknown capabilities remain unspecified. `/v1/model/info` is the publicly allowed metadata route; the unprefixed management route stays blocked.
-
-## Local verification and deployment
-
-The existing `tests/qwen_failover_test.py` now checks both deployments' metadata against a real LiteLLM 1.106.2 proxy with mock upstreams returning no model cards. It compares `/v1/models` with `/v1/model/info` and repeats the check with either upstream offline, alongside routing, affinity, failover, and recovery checks.
-
-The metadata checks verify equal limits and capabilities for both deployment IDs, agreement with `/v1/models`, and availability without successful upstream discovery. The vLLM context argument and shared metadata both specify 262,144 tokens.
-
-All local metadata, routing, session affinity, failover, and recovery checks passed with the shared configuration.
-
-The workspace has no Docker executable or SSH access to the serving host. Repository changes must be applied on that host before the live metadata changes:
-
-```sh
-# From examples/basic-secure-api/cloudflare, on the primary host:
-docker compose -f compose.vllm.yaml config --quiet
-docker compose -f compose.vllm.yaml up -d vllm
-
-# On the LiteLLM host, from its litellm directory:
-docker compose config --quiet
-docker compose restart litellm
-```
-
-After deployment, inspect `/v1/models` and `/v1/model/info` with the application key and confirm matching limits and capabilities for `qwen-primary` and `qwen-secondary`, including immediately after proxy startup. Do not infer deployment completion from the pre-deployment live probes above.
+These are short functional probes, not a full-context or load test. See [load-balancing validation](./qwen-load-balancing-validation.md) for routing and cache reuse, and [PERFORMANCE.md](../../../../../PERFORMANCE.md#qwen4-35b-a3b) for throughput and context measurements.

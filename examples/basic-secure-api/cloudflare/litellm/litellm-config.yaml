@@ -127,21 +127,23 @@ model_list:
   #     api_base: os.environ/AZURE_API_BASE
   #     api_version: os.environ/AZURE_API_VERSION
 
-  # Two vLLM servers share this model group: the always-on primary below and an
-  # occasionally powered-on secondary. Least-busy prefers the healthy deployment
+  # Two llama.cpp servers share this model group: the always-on primary below and
+  # an occasionally powered-on secondary. Least-busy prefers the healthy deployment
   # with the fewest requests in flight through this proxy. Explicit IDs identify
   # each server in health checks, logs, and the x-litellm-model-id response header.
-  - model_name: unsloth/Qwen3.8-27B-NVFP4
+  - model_name: unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL
     litellm_params: &qwen_params
-      model: hosted_vllm/unsloth/Qwen3.8-27B-NVFP4
-      api_base: os.environ/VLLM_API_BASE
-      api_key: os.environ/VLLM_API_KEY
+      # llama.cpp serves an OpenAI-compatible API; the hosted_vllm provider
+      # forwards chat_template_kwargs to it.
+      model: hosted_vllm/unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL
+      api_base: os.environ/LLAMA_CPP_API_BASE
+      api_key: os.environ/LLAMA_CPP_API_KEY
       # Per-deployment, per-proxy-worker gateway cap; exposed in /v1/model/info.
-      # Kept at 4 alongside vLLM's --max-num-seqs 4; this also limits queued calls.
-      max_parallel_requests: 4
+      # Kept at 8 alongside llama.cpp's --parallel 8; this also limits queued calls.
+      max_parallel_requests: 8
       chat_template_kwargs:
         enable_thinking: true
-        reasoning_effort: xhigh
+        reasoning_effort: high
     model_info: &qwen_info
       id: qwen-primary
       mode: chat
@@ -150,7 +152,8 @@ model_list:
       supports_function_calling: true
       supports_reasoning: true
       supports_vision: true
-      # GPT-style labels mapped to Qwen's native template parameters.
+      # GPT-style labels mapped to Qwen4's template parameters, which accept low,
+      # high, and xhigh. llama.cpp enables thinking by default, so None disables it.
       chat_reasoning_options:
         - id: none
           label: None
@@ -163,12 +166,12 @@ model_list:
             chat_template_kwargs:
               enable_thinking: true
               reasoning_effort: low
-        - id: medium
-          label: Medium
+        - id: high
+          label: High
           parameters:
             chat_template_kwargs:
               enable_thinking: true
-              reasoning_effort: medium
+              reasoning_effort: high
         - id: xhigh
           label: XHigh
           parameters:
@@ -180,11 +183,11 @@ model_list:
       input_cost_per_token: 5.0e-324
       output_cost_per_token: 5.0e-324
       cache_read_input_token_cost: 5.0e-324
-      # vLLM /v1/models exposes max_model_len only; LiteLLM discovers limits
-      # asynchronously and does not import capability flags. Keep shared metadata
-      # available before discovery and during upstream outages. See docs/qwen-metadata-validation.md.
-      # These are individual ceilings within ONE shared prompt + output budget,
-      # not additive allowances. No separate max_new_tokens cap is configured.
+      # llama.cpp /v1/models reports the model's 1,048,576-token training context,
+      # not --ctx-size, and LiteLLM does not import capability flags. Keep shared
+      # metadata available before discovery and during upstream outages. See
+      # docs/qwen-metadata-validation.md. These are individual ceilings within ONE
+      # shared prompt + output budget, not additive allowances.
       max_tokens: 262144
       max_input_tokens: 262144
       max_output_tokens: 262144
@@ -193,7 +196,9 @@ model_list:
         - /v1/responses
       supports_system_messages: true
       supports_parallel_function_calling: true
-      supports_tool_choice: true
+      # llama.cpp honors tool_choice "auto" for this model; "required" and named
+      # functions return plain text.
+      supports_tool_choice: false
       supports_prompt_caching: true
       supports_native_streaming: true
       supports_response_schema: true
@@ -201,11 +206,11 @@ model_list:
 
   # Secondary runs the same model/configuration and shares all metadata.
   # Override only its endpoint, key, and ID. Comment out if not configured.
-  - model_name: unsloth/Qwen3.8-27B-NVFP4
+  - model_name: unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL
     litellm_params:
       <<: *qwen_params
-      api_base: os.environ/VLLM_API_BASE_SECONDARY
-      api_key: os.environ/VLLM_API_KEY_SECONDARY
+      api_base: os.environ/LLAMA_CPP_API_BASE_SECONDARY
+      api_key: os.environ/LLAMA_CPP_API_KEY_SECONDARY
     model_info:
       <<: *qwen_info
       id: qwen-secondary
@@ -222,7 +227,7 @@ litellm_settings:
   # An omitted models field or [] uses this list; explicit models override it.
   default_key_generate_params:
     models:
-      - unsloth/Qwen3.8-27B-NVFP4
+      - unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL
     max_budget: 20
     budget_duration: 30d
     rpm_limit: 240
@@ -233,7 +238,7 @@ router_settings:
   # Prefer the healthy deployment with the fewest proxy requests in flight.
   routing_strategy: least-busy
   # Keep requests with a session ID (such as an x-session-id header) on one
-  # deployment for an hour, reusing its vLLM prefix cache. Requests without one
+  # deployment for an hour, reusing its llama.cpp prompt cache. Requests without one
   # use least-busy; a pin to an unhealthy deployment falls back to a healthy one.
   optional_pre_call_checks:
     - session_affinity
@@ -253,5 +258,5 @@ general_settings:
   background_health_checks: true
   health_check_interval: 30
   background_health_check_model_groups:
-    - unsloth/Qwen3.8-27B-NVFP4
+    - unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL
   enable_health_check_routing: true

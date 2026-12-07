@@ -187,4 +187,4 @@ Remote clients can access only `GET /v1/models`, `POST /v1/chat/completions`, an
 
 ## LiteLLM Proxy
 
-For a standalone gateway routing OpenAI GPT and the existing Qwen3.8 27B vLLM API through model aliases, see [litellm/](./litellm/). Its separate [`litellm/compose.yaml`](./litellm/compose.yaml) and `litellm/.env` run as the `local-llm-proxy` project, with persistent per-request usage and spend logs. Keep the vLLM deployment running independently.
+For a standalone gateway routing OpenAI GPT and the Qwen4 llama.cpp API through model aliases, see [litellm/](./litellm/). Its separate [`litellm/compose.yaml`](./litellm/compose.yaml) and `litellm/.env` run as the `local-llm-proxy` project, with persistent per-request usage and spend logs. Keep the llama.cpp deployment running independently.

@@ -7,7 +7,7 @@ Runs the real litellm-config.yaml with LiteLLM 1.110.1 and no database:
     /tmp/litellm-venv/bin/pip install 'litellm[proxy]==1.110.1'
     PATH="/tmp/litellm-venv/bin:$PATH" python3 tests/qwen_failover_test.py
 
-Local mock servers stand in for both vLLM servers and Azure; no provider is
+Local mock servers stand in for both llama.cpp servers and Azure; no provider is
 called. Takes about two minutes because recovery waits for 30-second probes.
 """
 from concurrent.futures import ThreadPoolExecutor
@@ -28,7 +28,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 CONFIG = Path(__file__).resolve().parent.parent / "litellm-config.yaml"
-MODEL = "unsloth/Qwen3.8-27B-NVFP4"
+MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL"
 EXPECTED_VERSION = "1.110.1"
 MASTER_KEY = f"sk-{secrets.token_hex(16)}"
 requests_seen = []  # (server, path, authorization, body)
@@ -166,17 +166,21 @@ def check_qwen_metadata(base):
     for model_id in ("qwen-primary", "qwen-secondary"):
         if model_id not in infos:
             fail(f"missing deployment metadata: {model_id}")
-        if params[model_id].get("max_parallel_requests") != 4:
-            fail(f"{model_id}: expected advertised max_parallel_requests=4")
+        if params[model_id].get("max_parallel_requests") != 8:
+            fail(f"{model_id}: expected advertised max_parallel_requests=8")
         info = infos[model_id]
         for field in ("max_tokens", "max_input_tokens", "max_output_tokens"):
             if info.get(field) != 262144:
                 fail(f"{model_id} {field}: expected 262144, got {info.get(field)}")
-        for field in ("supports_system_messages", "supports_parallel_function_calling", "supports_tool_choice",
+        for field in ("supports_system_messages", "supports_parallel_function_calling", "supports_vision",
                       "supports_prompt_caching", "supports_native_streaming", "supports_response_schema",
                       "supports_native_structured_output"):
             if info.get(field) is not True:
                 fail(f"{model_id} {field}: expected true, got {info.get(field)}")
+        if info.get("supports_tool_choice") is not False:
+            fail(f"{model_id} supports_tool_choice: expected false, got {info.get('supports_tool_choice')}")
+        if [o["id"] for o in info.get("chat_reasoning_options") or []] != ["none", "low", "high", "xhigh"]:
+            fail(f"{model_id}: unexpected reasoning options {info.get('chat_reasoning_options')}")
         if set(info.get("supported_endpoints") or []) != {"/v1/chat/completions", "/v1/responses"}:
             fail(f"unexpected {model_id} endpoints: {info.get('supported_endpoints')}")
     status, _, body = call(base, "/v1/models")
@@ -208,10 +212,10 @@ def main():
         "AZURE_API_KEY": "azure-test-key",
         "AZURE_API_BASE": f"http://127.0.0.1:{azure.port}",
         "AZURE_API_VERSION": "v1",
-        "VLLM_API_BASE": f"http://127.0.0.1:{primary.port}/v1",
-        "VLLM_API_KEY": "primary-test-key",
-        "VLLM_API_BASE_SECONDARY": f"http://127.0.0.1:{secondary.port}/v1",
-        "VLLM_API_KEY_SECONDARY": "secondary-test-key",
+        "LLAMA_CPP_API_BASE": f"http://127.0.0.1:{primary.port}/v1",
+        "LLAMA_CPP_API_KEY": "primary-test-key",
+        "LLAMA_CPP_API_BASE_SECONDARY": f"http://127.0.0.1:{secondary.port}/v1",
+        "LLAMA_CPP_API_KEY_SECONDARY": "secondary-test-key",
     }
     with tempfile.TemporaryFile() as log:
         proxy = subprocess.Popen(["litellm", "--config", str(CONFIG), "--host", "127.0.0.1", "--port", str(port)],

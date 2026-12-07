@@ -20,8 +20,9 @@ fi
 
 # Read the selected file, not provider credentials inherited from the shell.
 unset SERVER_NAME CLOUDFLARE_TUNNEL_TOKEN OPENAI_API_KEY AZURE_API_KEY \
-    AZURE_API_BASE AZURE_API_VERSION VLLM_API_BASE VLLM_API_KEY \
-    VLLM_API_BASE_SECONDARY VLLM_API_KEY_SECONDARY \
+    AZURE_API_BASE AZURE_API_VERSION LLAMA_CPP_API_BASE LLAMA_CPP_API_KEY \
+    LLAMA_CPP_API_BASE_SECONDARY LLAMA_CPP_API_KEY_SECONDARY \
+    VLLM_API_BASE VLLM_API_KEY VLLM_API_BASE_SECONDARY VLLM_API_KEY_SECONDARY \
     LITELLM_MASTER_KEY LITELLM_SALT_KEY APP_API_KEY APP_API_KEYS POSTGRES_PASSWORD \
     LITELLM_LOG LITELLM_BIND LITELLM_PORT
 if [ -f "$out_file" ]; then
@@ -66,10 +67,11 @@ azure_api_base="${AZURE_API_BASE-}"
 if [ -n "$azure_api_key" ]; then
     azure_api_base="${AZURE_API_BASE:-$(prompt AZURE_API_BASE https://your-resource.openai.azure.com)}"
 fi
-vllm_api_base="${VLLM_API_BASE:-$(prompt VLLM_API_BASE https://llm.example.com/v1)}"
-vllm_api_key="${VLLM_API_KEY-$(prompt 'VLLM_API_KEY (optional; comment out Qwen in YAML if empty)' '')}"
-vllm_api_base_secondary="${VLLM_API_BASE_SECONDARY:-$(prompt VLLM_API_BASE_SECONDARY https://llm-secondary.example.com/v1)}"
-vllm_api_key_secondary="${VLLM_API_KEY_SECONDARY-$(prompt 'VLLM_API_KEY_SECONDARY (optional; comment out qwen-secondary in YAML if empty)' '')}"
+# Files written before the llama.cpp upstream used VLLM_* names for the same endpoints.
+llama_cpp_api_base="${LLAMA_CPP_API_BASE:-${VLLM_API_BASE:-$(prompt LLAMA_CPP_API_BASE https://llm.example.com/v1)}}"
+llama_cpp_api_key="${LLAMA_CPP_API_KEY-${VLLM_API_KEY-$(prompt 'LLAMA_CPP_API_KEY (optional; comment out Qwen in YAML if empty)' '')}}"
+llama_cpp_api_base_secondary="${LLAMA_CPP_API_BASE_SECONDARY:-${VLLM_API_BASE_SECONDARY:-$(prompt LLAMA_CPP_API_BASE_SECONDARY https://llm-secondary.example.com/v1)}}"
+llama_cpp_api_key_secondary="${LLAMA_CPP_API_KEY_SECONDARY-${VLLM_API_KEY_SECONDARY-$(prompt 'LLAMA_CPP_API_KEY_SECONDARY (optional; comment out qwen-secondary in YAML if empty)' '')}}"
 
 master_key="${LITELLM_MASTER_KEY:-sk-$(openssl rand -hex 32)}"
 salt_key="${LITELLM_SALT_KEY:-sk-$(openssl rand -hex 32)}"
@@ -166,10 +168,10 @@ GEN_ENV_OPENAI_API_KEY="$openai_api_key" \
 GEN_ENV_AZURE_API_KEY="$azure_api_key" \
 GEN_ENV_AZURE_API_BASE="$azure_api_base" \
 GEN_ENV_AZURE_API_VERSION="${AZURE_API_VERSION:-v1}" \
-GEN_ENV_VLLM_API_BASE="$vllm_api_base" \
-GEN_ENV_VLLM_API_KEY="$vllm_api_key" \
-GEN_ENV_VLLM_API_BASE_SECONDARY="$vllm_api_base_secondary" \
-GEN_ENV_VLLM_API_KEY_SECONDARY="$vllm_api_key_secondary" \
+GEN_ENV_LLAMA_CPP_API_BASE="$llama_cpp_api_base" \
+GEN_ENV_LLAMA_CPP_API_KEY="$llama_cpp_api_key" \
+GEN_ENV_LLAMA_CPP_API_BASE_SECONDARY="$llama_cpp_api_base_secondary" \
+GEN_ENV_LLAMA_CPP_API_KEY_SECONDARY="$llama_cpp_api_key_secondary" \
 awk '
     /^[A-Z_][A-Z0-9_]*=/ {
         name = substr($0, 1, index($0, "=") - 1)

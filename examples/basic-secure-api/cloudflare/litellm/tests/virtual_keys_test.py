@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
 import virtual_keys
 
-QWEN = "unsloth/Qwen3.8-27B-NVFP4"
+QWEN = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL"
 
 
 def read_generated_keys(env_file):

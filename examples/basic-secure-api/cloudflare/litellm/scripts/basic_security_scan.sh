@@ -5,7 +5,7 @@ umask 077
 # Same PASS/FAIL convention as ../../../scripts/basic_security_scan.sh.
 # Run from the LiteLLM directory; two small inference requests may incur charges.
 env_file="${1:-.env}"
-model="${2:-unsloth/Qwen3.8-27B-NVFP4}"
+model="${2:-unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL}"
 key_alias="${3:-qwen-only}"
 case "$env_file" in
     /*) ;;
@@ -34,8 +34,8 @@ trap 'exit 1' HUP INT TERM
 # Keep the application key out of curl's command-line arguments and test output.
 printf 'Authorization: Bearer %s\n' "$client_api_key" > "$tmp_dir/auth"
 printf '%s' "$APP_API_KEYS" | jq -r '.[].key' > "$tmp_dir/secrets"
-for secret in "${LITELLM_MASTER_KEY:-}" "${OPENAI_API_KEY:-}" "${AZURE_API_KEY:-}" "${VLLM_API_KEY:-}" \
-    "${VLLM_API_KEY_SECONDARY:-}"; do
+for secret in "${LITELLM_MASTER_KEY:-}" "${OPENAI_API_KEY:-}" "${AZURE_API_KEY:-}" "${LLAMA_CPP_API_KEY:-}" \
+    "${LLAMA_CPP_API_KEY_SECONDARY:-}"; do
     [ -z "$secret" ] || printf '%s\n' "$secret" >> "$tmp_dir/secrets"
 done
 

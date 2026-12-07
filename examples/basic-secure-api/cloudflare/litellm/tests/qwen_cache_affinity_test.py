@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Confirm Qwen session affinity and vLLM prefix-cache reuse through the public proxy.
+"""Confirm Qwen session affinity and llama.cpp prompt-cache reuse through the public proxy.
 
     python3 tests/qwen_cache_affinity_test.py [env-file] [key-alias]
 
@@ -23,7 +23,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
 from virtual_keys import load_keys, select_key
 
-MODEL = "unsloth/Qwen3.8-27B-NVFP4"
+MODEL = "unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL"
 TURNS = 6
 
 
@@ -119,7 +119,7 @@ pinned_share = report("with session ID", pinned)
 if len({model_id for model_id, _, _ in pinned}) != 1:
     fail("the conversation with a session ID changed deployment")
 if any(cached == 0 for _, _, cached in pinned[1:]):
-    fail("a later turn with a session ID had no cached prompt tokens; check vLLM prefix caching")
+    fail("a later turn with a session ID had no cached prompt tokens; check llama.cpp prompt caching")
 passed("conversation with a session ID stayed on one deployment and reused cache on every later turn")
 
 random_share = report("without session ID", conversation(None))
