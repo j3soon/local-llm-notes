@@ -45,7 +45,7 @@ prompt_llama_cpp_image() {
     cat >&2 <<EOF
 Select LLAMA_CPP_IMAGE:
   1) Standard CUDA host: ghcr.io/ggml-org/llama.cpp:server-cuda
-  2) DGX Spark: j3soon/llama.cpp:server-cuda-spark
+  2) DGX Spark: ghcr.io/ggml-org/llama.cpp:server-cuda13
 Press Enter to keep the default, or type a custom image.
 EOF
     printf "LLAMA_CPP_IMAGE [%s]: " "$default_value" >&2
@@ -58,7 +58,7 @@ EOF
             value="ghcr.io/ggml-org/llama.cpp:server-cuda"
             ;;
         2)
-            value="j3soon/llama.cpp:server-cuda-spark"
+            value="ghcr.io/ggml-org/llama.cpp:server-cuda13"
             ;;
     esac
 
@@ -72,7 +72,7 @@ generated_api_key="sk-$(openssl rand -base64 36 | tr -dc 'A-Za-z0-9' | head -c 4
 api_key="$(prompt "LLM_API_KEY" "$generated_api_key")"
 
 if uname -m | grep -qi 'aarch64\|arm64'; then
-    default_llama_cpp_image="j3soon/llama.cpp:server-cuda-spark"
+    default_llama_cpp_image="ghcr.io/ggml-org/llama.cpp:server-cuda13"
 else
     default_llama_cpp_image="ghcr.io/ggml-org/llama.cpp:server-cuda"
 fi

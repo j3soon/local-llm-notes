@@ -11,6 +11,7 @@ Secure HTTPS access without opening any ports. See [cloudflare/](cloudflare/).
 ```sh
 cd cloudflare
 ./scripts/gen_env.sh .env
+docker compose pull llama-cpp
 docker compose up -d
 ```
 
@@ -24,21 +25,21 @@ Direct deployment with Let's Encrypt certificates. See [certbot/](certbot/).
 cd certbot
 mkdir -p ../../../.cache state/letsencrypt state/www
 ./scripts/gen_env.sh
+docker compose pull llama-cpp
 docker compose up -d
 docker compose restart nginx  # After first certificate
 ```
 
 ## Common Requirements
 
-- For llama.cpp, `LLAMA_CPP_IMAGE` in `.env` must match your system.
-- Use `j3soon/llama.cpp:server-cuda-spark` on DGX Spark or `ghcr.io/ggml-org/llama.cpp:server-cuda` on x86 CUDA hosts.
+- For llama.cpp, use `LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda` on x86 CUDA hosts or `LLAMA_CPP_IMAGE=ghcr.io/ggml-org/llama.cpp:server-cuda13` on DGX Spark. Use v1.1.1 or newer.
 - The vLLM NVFP4 option requires an NVIDIA Blackwell GPU.
 
-The default Compose files run `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL`. The Cloudflare vLLM option runs `unsloth/Qwen3.8-27B-NVFP4`. Both enable MTP 2, following the [repo README](../../README.md#qwen38).
+The llama.cpp examples run [Qwen4 35B-A3B](../../README.md#qwen4-35b-a3b) with MTP draft depth 2 and eight slots that share a 262,144-token context. The Cloudflare vLLM option runs [Qwen3.8 27B NVFP4](../../README.md#nvfp4-vllm) with MTP 2.
 
 ## Local-Only Deployment
 
-For local llama.cpp deployments with no published ports, both directories include `compose.local.yaml`:
+The local-only Compose file uses the cached model and publishes no ports. Run an internet-enabled llama.cpp setup above once to populate the cache.
 
 ```sh
 cd <certbot|cloudflare>

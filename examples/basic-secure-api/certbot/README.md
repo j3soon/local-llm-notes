@@ -11,6 +11,7 @@ cd certbot
 mkdir -p ../../../.cache state/letsencrypt state/www
 ./scripts/gen_env.sh
 cat .env
+docker compose pull llama-cpp
 docker compose up -d
 # Only needed the first time, after Certbot gets the initial certificate.
 docker compose restart nginx
@@ -24,15 +25,13 @@ docker compose -f compose.local.yaml up -d
 
 Requirements:
 
-- `LLAMA_CPP_IMAGE` in `.env` must match your system.
-- Use `j3soon/llama.cpp:server-cuda-spark` on DGX Spark.
-- Use `ghcr.io/ggml-org/llama.cpp:server-cuda` on x86 CUDA hosts such as RTX PRO 6000.
+- Set `LLAMA_CPP_IMAGE` to `ghcr.io/ggml-org/llama.cpp:server-cuda` on x86 CUDA hosts or `ghcr.io/ggml-org/llama.cpp:server-cuda13` on DGX Spark. Use v1.1.1 or newer.
 - `SERVER_NAME` in `.env` must resolve to this host.
 - Port `80` and `37000` must be reachable from the public internet for the ACME challenge and API access.
 - `docker compose restart nginx` is needed once after Certbot gets the first certificate so NGINX switches from HTTP bootstrap mode to HTTPS mode.
 - `compose.local.yaml` does not publish any ports and puts `llama-cpp` on an internal Docker network only.
 
-This example runs `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL` with MTP speculative decoding, following the [repo README](../../../README.md#qwen38). The Q4 model requires 17GB-19GB total RAM and VRAM, plus about 2GB of additional memory for MTP. Run the internet-enabled stack first to download the model into `../../../.cache` before starting `compose.local.yaml`.
+This example runs [Qwen4 35B-A3B](../../../README.md#qwen4-35b-a3b) with MTP draft depth 2 and eight slots that share a 262,144-token context. Run it once with internet access to cache the model before starting `compose.local.yaml`.
 
 ## Optional OpenCode and Pi Setup
 

@@ -5,8 +5,8 @@ set -euo pipefail
 CONFIG_DIR="${XDG_CONFIG_HOME:-${HOME}/.config}/opencode"
 CONFIG_FILE="${CONFIG_DIR}/opencode.json"
 DEFAULT_PROVIDER_ID="llm-local"
-MODEL_NAME="unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL"
-DISPLAY_NAME="Qwen3.8 27B MTP UD-Q4_K_XL"
+MODEL_NAME="unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL"
+DISPLAY_NAME="Qwen4 35B-A3B MTP UD-Q4_K_XL"
 SERVER_URL="http://llama-cpp:37000/v1"
 TEMP_FILE=""
 
@@ -89,7 +89,8 @@ JQ_FILTER='
       },
       "models": {
         ($model_id): {
-          "name": $display_name
+          "name": $display_name,
+          "limit": {"context": 262144, "output": 16384}
         }
       }
     }

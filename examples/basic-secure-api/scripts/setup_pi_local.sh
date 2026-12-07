@@ -6,8 +6,8 @@ CONFIG_DIR="${PI_CODING_AGENT_DIR:-${HOME}/.pi/agent}"
 MODELS_FILE="${CONFIG_DIR}/models.json"
 SETTINGS_FILE="${CONFIG_DIR}/settings.json"
 DEFAULT_PROVIDER_ID="llm-local"
-MODEL_NAME="unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL"
-DISPLAY_NAME="Qwen3.8 27B MTP UD-Q4_K_XL"
+MODEL_NAME="unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL"
+DISPLAY_NAME="Qwen4 35B-A3B MTP UD-Q4_K_XL"
 SERVER_URL="http://llama-cpp:37000/v1"
 DUMMY_API_KEY="not-required"
 MODELS_TEMP_FILE=""
@@ -111,6 +111,7 @@ MODELS_JQ_FILTER='
         {
           "id": $model_id,
           "name": $display_name,
+          "contextWindow": 262144,
           "input": $model_input
         }
       ]

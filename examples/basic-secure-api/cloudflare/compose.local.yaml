@@ -4,21 +4,21 @@ services:
   llama-cpp:
     image: ${LLAMA_CPP_IMAGE}
     restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c"]
-    command:
-      - |
-        snapshot="$$(cat /root/.cache/huggingface/hub/models--unsloth--Qwen3.8-27B-GGUF/refs/main)"
-        exec /app/llama-server \
-          -m "/root/.cache/huggingface/hub/models--unsloth--Qwen3.8-27B-GGUF/snapshots/$$snapshot/Qwen3.8-27B-UD-Q4_K_XL.gguf" \
-          --port 37000 \
-          --temp 1.0 \
-          --top-p 0.95 \
-          --top-k 20 \
-          --min-p 0.0 \
-          --chat-template-kwargs '{"reasoning_effort":"medium"}' \
-          --spec-type draft-mtp \
-          --spec-draft-n-max 2 \
-          --jinja
+    command: >-
+      -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_XL
+      --offline
+      --port 37000
+      --ctx-size 262144
+      --parallel 8
+      --kv-unified
+      --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU
+      --temp 1.0
+      --top-p 0.95
+      --top-k 20
+      --min-p 0.0
+      --spec-type draft-mtp
+      --spec-draft-n-max 2
+      --jinja
     expose:
       - "37000"
     healthcheck:

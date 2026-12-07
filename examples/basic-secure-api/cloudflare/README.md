@@ -15,6 +15,7 @@ This directory contains the recommended deployment using Cloudflare Tunnel for s
 ```sh
 cd cloudflare
 ./scripts/gen_env.sh .env
+docker compose pull llama-cpp
 docker compose up -d
 ```
 
@@ -43,17 +44,19 @@ Or manually:
 cd cloudflare
 cp .env.example .env
 # Edit .env to set SERVER_NAME, LLM_API_KEY, and CLOUDFLARE_TUNNEL_TOKEN
+docker compose pull llama-cpp
 docker compose up -d
 ```
 
 ## Requirements
 
-- For llama.cpp, `LLAMA_CPP_IMAGE` in `.env` must match your system.
-- Use `j3soon/llama.cpp:server-cuda-spark` on DGX Spark or `ghcr.io/ggml-org/llama.cpp:server-cuda` on x86 CUDA hosts.
+- For llama.cpp, set `LLAMA_CPP_IMAGE` to `ghcr.io/ggml-org/llama.cpp:server-cuda` on x86 CUDA hosts or `ghcr.io/ggml-org/llama.cpp:server-cuda13` on DGX Spark. Use v1.1.1 or newer.
 - `CLOUDFLARE_TUNNEL_TOKEN` must be set in `.env`.
 - The llama.cpp stack exposes its web UI on host-local port `38000`; the vLLM stack publishes no host ports.
 
-The default stack runs `unsloth/Qwen3.8-27B-GGUF:UD-Q4_K_XL`; `compose.vllm.yaml` runs `unsloth/Qwen3.8-27B-NVFP4`. Both enable MTP 2, following the [repo README](../../../README.md#qwen38). The vLLM stack enables tool calling, the full 262,144-token model context, and up to four simultaneous sequences. NVFP4 requires an NVIDIA Blackwell GPU. Run the internet-enabled llama.cpp stack first to download the GGUF model before starting `compose.local.yaml`.
+The llama.cpp stack runs [Qwen4 35B-A3B](../../../README.md#qwen4-35b-a3b) with MTP draft depth 2 and eight slots that share a 262,144-token context. Run it once with internet access to cache the model before starting `compose.local.yaml`.
+
+The vLLM stack runs [Qwen3.8 27B NVFP4](../../../README.md#nvfp4-vllm) with MTP 2, tool calling, the full 262,144-token model context, and up to four simultaneous sequences. NVFP4 requires an NVIDIA Blackwell GPU.
 
 ## Test
 
